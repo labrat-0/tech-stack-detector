@@ -1,0 +1,264 @@
+# Tech Stack Detector: 6,000+ Technologies
+
+Find out what any website is built with. For each site you get its CMS, ecommerce platform, analytics and ad pixels, tag manager, JavaScript frameworks, CDN, hosting, payment providers, live chat, marketing tools and **email provider**, with versions where the site reveals them and the evidence behind every detection. Like BuiltWith or Wappalyzer, for whole lists of websites.
+
+## What you get
+
+- **6,000+ technologies.** Fingerprints from the open-source webappanalyzer database, plus DNS checks and static signatures for popular tools. On the same 5 websites, this actor reported **111 technologies; a popular alternative that advertises 45+ technologies reported 27**.
+- **Evidence for every detection:** which header, cookie, meta tag, script, HTML pattern, DOM element or DNS record matched. No guessing from loose words: a CSS class named `ghost-sm` is not the Ghost CMS.
+- **Versions** when the site exposes them (for example WordPress 7.2, PHP 8.2.1).
+- **Email provider from MX records:** Google Workspace, Microsoft 365, Zoho and others. Useful for sales targeting.
+- **Ready-to-filter columns:** `cms`, `ecommerce`, `analytics`, `advertising`, `tagManagers`, `marketingAutomation`, `liveChat`, `payments`, `javascriptFrameworks`, `webFrameworks`, `programmingLanguages`, `webServers`, `cdn`, `hosting`, `security`, `emailProvider`.
+- **Every category** in a `categories` map, and the full technology list with confidence and website link.
+- **Fair billing:** websites that do not answer get a diagnostic row and are not charged.
+
+## Use cases
+
+- **Lead generation by technology.** All Shopify stores in a list, every site on WordPress, companies using HubSpot or Intercom.
+- **Sales qualification.** Know a prospect's stack before the call.
+- **Competitive research.** What analytics, ad pixels and frameworks competitors run.
+- **Agency prospecting.** Find sites on outdated versions or without analytics.
+- **Market research.** Technology adoption across an industry list.
+
+## Example inputs
+
+### A list of websites
+
+```json
+{ "urls": ["shopify.com", "wordpress.org", "apify.com", "allbirds.com", "stripe.com"] }
+```
+
+### Only confident detections, no DNS
+
+```json
+{ "urls": ["..."], "minConfidence": 75, "checkDns": false }
+```
+
+## Output
+
+One row per website. A real row from a test run on 2026-09-26 (lists shortened here):
+
+```json
+{
+  "url": "https://apify.com",
+  "status": "succeeded",
+  "error": null,
+  "finalUrl": "https://apify.com",
+  "domain": "apify.com",
+  "httpStatus": 200,
+  "title": "Apify: Marketplace of ready-to-run tools for AI",
+  "technologyCount": 23,
+  "technologyNames": [
+    "Algolia",
+    "Amazon CloudFront",
+    "Amazon Route 53",
+    "Amazon S3",
+    "Amazon SES",
+    "Amazon Web Services",
+    "Google Workspace",
+    "HSTS",
+    "HTTP/3",
+    "HubSpot",
+    "Leadfeeder",
+    "Linkedin Insight Tag",
+    "..."
+  ],
+  "cms": [
+    "Next.js"
+  ],
+  "ecommerce": [],
+  "analytics": [
+    "Leadfeeder",
+    "Linkedin Insight Tag"
+  ],
+  "advertising": [],
+  "tagManagers": [
+    "Google Tag Manager"
+  ],
+  "marketingAutomation": [],
+  "liveChat": [],
+  "payments": [],
+  "javascriptFrameworks": [
+    "Next.js",
+    "React",
+    "styled-components"
+  ],
+  "webFrameworks": [
+    "Next.js"
+  ],
+  "programmingLanguages": [],
+  "webServers": [
+    "Next.js"
+  ],
+  "cdn": [
+    "Amazon CloudFront",
+    "Amazon S3"
+  ],
+  "hosting": [
+    "Amazon Route 53",
+    "Amazon Web Services"
+  ],
+  "security": [
+    "HSTS"
+  ],
+  "emailProvider": [
+    "Google Workspace"
+  ],
+  "technologies": [
+    {
+      "name": "Amazon CloudFront",
+      "categories": [
+        "CDN"
+      ],
+      "version": null,
+      "confidence": 100,
+      "evidence": [
+        "header via",
+        "header x-amz-cf-id"
+      ],
+      "website": "https://aws.amazon.com/cloudfront/"
+    },
+    {
+      "name": "Google Workspace",
+      "categories": [
+        "Webmail",
+        "Email"
+      ],
+      "version": null,
+      "confidence": 100,
+      "evidence": [
+        "dns MX"
+      ],
+      "website": "https://workspace.google.com/"
+    },
+    {
+      "name": "Google Tag Manager",
+      "categories": [
+        "Tag managers"
+      ],
+      "version": null,
+      "confidence": 75,
+      "evidence": [
+        "static signature"
+      ],
+      "website": "https://www.google.com/tagmanager"
+    },
+    {
+      "name": "Next.js",
+      "categories": [
+        "JavaScript frameworks",
+        "Web frameworks",
+        "Web servers",
+        "Static site generator"
+      ],
+      "version": null,
+      "confidence": 75,
+      "evidence": [
+        "static signature"
+      ],
+      "website": "https://nextjs.org"
+    }
+  ],
+  "categories": {
+    "Analytics": [
+      "Leadfeeder",
+      "Linkedin Insight Tag",
+      "Mixpanel"
+    ],
+    "Artificial Intelligence": [
+      "OpenAI"
+    ],
+    "CDN": [
+      "Amazon CloudFront",
+      "Amazon S3"
+    ],
+    "Development": [
+      "Zapier",
+      "styled-components"
+    ],
+    "Email": [
+      "Amazon SES",
+      "Google Workspace",
+      "Mailgun"
+    ]
+  }
+}
+```
+
+## Pricing
+
+Pay per event:
+
+- **$0.005** per run start
+- **$0.002** per website analyzed on the Free plan (lower on higher Apify plans)
+
+Websites that do not answer are not charged. Apify platform usage is billed separately to your account and is small: 5 websites used $0.0003.
+
+| Websites | Actor cost |
+|---|---|
+| 10 | about $0.025 |
+| 100 | about $0.21 |
+| 1,000 | about $2.01 |
+
+## Automate it with n8n
+
+Each workflow uses n8n's official **Apify** node, operation **Run actor and get dataset**, actor `labrat011/tech-stack-detector`.
+
+### 1. Enrich new CRM companies with their stack
+
+```
+HubSpot Trigger (company created)
+  > Apify: Run actor and get dataset   { "urls": ["{{ $json.domain }}"] }
+  > HubSpot: update company properties cms, ecommerce, emailProvider, analytics
+```
+
+Switch **Input JSON** to Expression so the domain is filled in.
+
+### 2. Find every Shopify store in a list
+
+```
+Google Sheets: read a column of domains
+  > Aggregate: into one list
+  > Apify: Run actor and get dataset   { "urls": {{ JSON.stringify($json.domain) }} }
+  > Filter: ecommerce contains "Shopify"
+  > Google Sheets: write the matches to a new tab
+```
+
+### 3. Competitor stack change alerts
+
+```
+Schedule Trigger (weekly)
+  > Apify: Run actor and get dataset   (competitor domains)
+  > Compare with last week's technologyNames (stored in a Sheet or Data Table)
+  > Slack: "Competitor X added Intercom, removed Drift"
+```
+
+### 4. Outreach for agencies
+
+```
+Manual Trigger
+  > Apify: Run actor and get dataset   (prospect list)
+  > Filter: analytics is empty, or cms contains "WordPress" and the version is old
+  > Google Sheets: prospects with the reason to reach out
+```
+
+### 5. Email provider segmentation
+
+```
+Manual Trigger
+  > Apify: Run actor and get dataset   (company domains, checkDns true)
+  > Switch: emailProvider contains "Google Workspace" / "Microsoft 365" / other
+  > Your outreach tool: tag each list for tailored messaging
+```
+
+## FAQ
+
+**Why can it miss a technology that a browser extension shows?** Some tools only appear after the page's JavaScript runs. This actor reads the page without running a browser, which keeps it fast and cheap, and adds static signatures for the most popular of those tools (Google Tag Manager, Next.js, Intercom, HubSpot, Hotjar, Facebook Pixel and more).
+
+**Why is Google Analytics not reported when Google Tag Manager is?** Tag Manager can load Analytics, but the page itself does not prove it. Only direct evidence is reported.
+
+**Where do the fingerprints come from?** From [webappanalyzer](https://github.com/enthec/webappanalyzer) (GPL-3.0), the community-maintained successor of the Wappalyzer database, pinned to a tested version.
+
+## Support
+
+Open an issue on the actor's Issues tab with the run ID and it will be looked at.
