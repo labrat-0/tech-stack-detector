@@ -200,6 +200,39 @@ def _dom_hit(page: Page, compiled: list[tuple[etree.XPath, Any]]) -> bool:
     return False
 
 
+# Static signatures for popular technologies that the fingerprint database only detects through
+# browser globals (its "js" rules). Matched against the raw HTML at confidence 75.
+STATIC_HINTS = {
+    "Google Analytics": [r"gtag\(\s*['\"]config['\"]\s*,\s*['\"](?:G|UA)-", r"google-analytics\.com/(?:ga|analytics)\.js", r"['\"]G-[A-Z0-9]{8,12}['\"]"],
+    "Next.js": [r"/_next/static/", r"self\.__next_f", r"id=\"__NEXT_DATA__\""],
+    "Nuxt.js": [r"/_nuxt/", r"window\.__NUXT__"],
+    "React": [r"data-reactroot", r"react-dom(?:\.production)?(?:\.min)?\.js", r"__reactContainer"],
+    "Vue.js": [r"<[^>]+\sdata-v-[0-9a-f]{6,8}", r"__VUE_SSR_CONTEXT__"],
+    "Angular": [r"<[^>]+\sng-version=\"", r"_nghost-[a-z0-9-]+"],
+    "Svelte": [r"class=\"[^\"]*svelte-[a-z0-9]{5,}"],
+    "Gatsby": [r"id=\"___gatsby\"", r"/page-data/app-data\.json"],
+    "Remix": [r"window\.__remixContext"],
+    "Astro": [r"<astro-island", r"/_astro/"],
+    "Intercom": [r"widget\.intercom\.io", r"intercomSettings", r"js\.intercomcdn\.com"],
+    "HubSpot": [r"js\.hs-scripts\.com", r"js\.hsforms\.net", r"_hsq\.push"],
+    "Hotjar": [r"static\.hotjar\.com", r"hjSiteSettings"],
+    "Segment": [r"cdn\.segment\.com/analytics\.js", r"analytics\.load\(['\"][A-Za-z0-9]{20,}"],
+    "Facebook Pixel": [r"connect\.facebook\.net/[a-z_A-Z]+/fbevents\.js", r"fbq\(\s*['\"]init['\"]"],
+    "TikTok Pixel": [r"analytics\.tiktok\.com/i18n/pixel", r"ttq\.load\("],
+    "Klaviyo": [r"static\.klaviyo\.com", r"klaviyo\.com/onsite/js"],
+    "Drift": [r"js\.driftt\.com", r"drift\.load\("],
+    "Zendesk": [r"static\.zdassets\.com", r"zE\(\s*['\"]webWidget"],
+    "Crisp": [r"client\.crisp\.chat"],
+    "Tawk.to": [r"embed\.tawk\.to"],
+    "Stripe": [r"js\.stripe\.com/v3"],
+    "reCAPTCHA": [r"google\.com/recaptcha/(?:api|enterprise)\.js", r"class=\"g-recaptcha", r"g-recaptcha-response", r"grecaptcha\."],
+    "Google Tag Manager": [r"googletagmanager\.com/gtm\.js", r"googletagmanager\.com/ns\.html\?id=GTM-"],
+    "Microsoft Clarity": [r"clarity\.ms/tag/"],
+    "Mixpanel": [r"cdn\.mxpnl\.com", r"mixpanel\.init\("],
+}
+_STATIC = {name: [re.compile(p) for p in pats] for name, pats in STATIC_HINTS.items()}
+
+
 def analyze(db: Database, page: Page) -> list[dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
 
@@ -245,6 +278,11 @@ def analyze(db: Database, page: Page) -> list[dict[str, Any]]:
                     hit(t.name, *res, f"dns {kind.upper()}")
         if "dom" in r and _dom_hit(page, r["dom"]):
             hit(t.name, 100, None, "dom")
+
+    head = page.html[:400_000]
+    for name, rxs in _STATIC.items():
+        if name in db.techs and name not in found and any(rx.search(head) for rx in rxs):
+            hit(name, 75, None, "static signature")
 
     # implies: a detected technology brings the ones it always runs on.
     changed = True
