@@ -1,0 +1,57 @@
+{
+    "actorSpecification": 1,
+    "views": {
+        "overview": {
+            "title": "Tech stacks",
+            "transformation": {
+                "fields": [
+                    "domain",
+                    "technologyCount",
+                    "cms",
+                    "ecommerce",
+                    "analytics",
+                    "javascriptFrameworks",
+                    "cdn",
+                    "hosting",
+                    "emailProvider",
+                    "payments"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "domain": {
+                        "label": "domain"
+                    },
+                    "technologyCount": {
+                        "label": "technologyCount"
+                    },
+                    "cms": {
+                        "label": "cms"
+                    },
+                    "ecommerce": {
+                        "label": "ecommerce"
+                    },
+                    "analytics": {
+                        "label": "analytics"
+                    },
+                    "javascriptFrameworks": {
+                        "label": "javascriptFrameworks"
+                    },
+                    "cdn": {
+                        "label": "cdn"
+                    },
+                    "hosting": {
+                        "label": "hosting"
+                    },
+                    "emailProvider": {
+                        "label": "emailProvider"
+                    },
+                    "payments": {
+                        "label": "payments"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,56 @@
+{
+    "title": "Tech Stack Detector",
+    "description": "Websites in, technologies out.",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "urls": {
+            "sectionCaption": "Websites",
+            "title": "Websites",
+            "type": "array",
+            "description": "Domains or URLs, one per line.",
+            "editor": "stringList",
+            "prefill": [
+                "shopify.com",
+                "wordpress.org",
+                "apify.com"
+            ],
+            "items": {
+                "type": "string"
+            }
+        },
+        "checkDns": {
+            "title": "Check DNS records",
+            "type": "boolean",
+            "description": "Reads MX, TXT, NS and SOA records to detect the email provider (Google Workspace, Microsoft 365...), DNS host and verified SaaS accounts.",
+            "default": true
+        },
+        "minConfidence": {
+            "title": "Minimum confidence",
+            "type": "integer",
+            "description": "0 to 100. Raise it to keep only the surest detections.",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+        },
+        "maxConcurrency": {
+            "sectionCaption": "Speed",
+            "title": "Websites at a time",
+            "type": "integer",
+            "description": "How many websites are fetched in parallel.",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 8
+        },
+        "proxyConfiguration": {
+            "sectionCaption": "Connection",
+            "title": "Proxy",
+            "type": "object",
+            "description": "Only for sites that block automated visitors. Proxy traffic is billed to your account by Apify.",
+            "editor": "proxy",
+            "default": {
+                "useApifyProxy": false
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "actorOutputSchemaVersion": 1,
+    "title": "Output",
+    "properties": {
+        "stacks": {
+            "type": "string",
+            "title": "Tech stacks",
+            "template": "{{links.apiDefaultDatasetUrl}}/items"
+        }
+    }
+}
