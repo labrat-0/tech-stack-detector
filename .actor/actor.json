@@ -2,12 +2,14 @@
     "actorSpecification": 1,
     "name": "tech-stack-detector",
     "title": "Tech Stack Detector: 6,000+ Technologies",
-    "description": "Find out what any website is built with: CMS, ecommerce platform, analytics, ad pixels, JavaScript frameworks, CDN, hosting, payments, live chat and email provider. Checks 6,000+ technology fingerprints plus DNS records, with versions, confidence and the evidence for each. Like BuiltWith or Wappalyzer, in bulk.",
+    "description": "See what any website is built with: CMS, ecommerce, analytics, ad pixels, JS frameworks, CDN, hosting, payments, live chat and email provider. 6,000+ technology fingerprints plus DNS, with versions and evidence. BuiltWith-style lookups in bulk.",
     "version": "0.1",
     "buildTag": "latest",
     "defaultMemoryMbytes": 1024,
     "input": "./input_schema.json",
     "output": "./output_schema.json",
-    "storages": { "dataset": "./dataset_schema.json" },
+    "storages": {
+        "dataset": "./dataset_schema.json"
+    },
     "dockerfile": "./Dockerfile"
 }
