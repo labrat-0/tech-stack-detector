@@ -1,6 +1,16 @@
+<img src="https://apify-image-uploads-prod.s3.us-east-1.amazonaws.com/wCP1WauwRX2Gr3Gir-actor-I4xMXL1D8vNEYot9A-weVfuBNWYe-tech-stack-detector.png" alt="Tech Stack Detector: 6,000+ Technologies logo" width="120">
+
 # Tech Stack Detector: 6,000+ Technologies
 
 Find out what any website is built with. For each site you get its CMS, ecommerce platform, analytics and ad pixels, tag manager, JavaScript frameworks, CDN, hosting, payment providers, live chat, marketing tools and **email provider**, with versions where the site reveals them and the evidence behind every detection. Like BuiltWith or Wappalyzer, for whole lists of websites.
+
+| At a glance | |
+|---|---|
+| **You give it** | A list of websites or domains |
+| **You get** | One row per website: CMS, ecommerce, analytics, ad pixels, frameworks, CDN, hosting, payments, email provider |
+| **Price** | $0.005 per run + $0.002 per website (Free plan, lower on paid plans) |
+| **Speed** | 5 websites in about 24 seconds |
+| **Needs** | Nothing: no login, no API key, no proxy |
 
 ## What you get
 
@@ -250,6 +260,15 @@ Manual Trigger
   > Switch: emailProvider contains "Google Workspace" / "Microsoft 365" / other
   > Your outreach tool: tag each list for tailored messaging
 ```
+
+## For AI agents
+
+- **Actor:** `labrat011/tech-stack-detector`
+- **Smallest input:** `{ "urls": ["shopify.com"] }`
+- **One row = one website, with technologies grouped by category and the evidence for each.** Key fields: `domain`, `status`, `technologyNames`, `cms`, `ecommerce`, `analytics`, `cdn`.
+- **Billing:** `apify-actor-start` once per run, `url-analyzed` per website that answers. Cap spend with the number of `urls` or a maximum cost per run.
+- **Run it:** `POST https://api.apify.com/v2/acts/labrat011~tech-stack-detector/run-sync-get-dataset-items` with the input as the JSON body, or call it from the Apify MCP server.
+- **Done signal:** the run's status message reads `Analyzed N websites (F did not answer).`
 
 ## FAQ
 
