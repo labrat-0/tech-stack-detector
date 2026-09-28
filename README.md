@@ -20,7 +20,8 @@ Find out what any website is built with. For each site you get its CMS, ecommerc
 - **Email provider from MX records:** Google Workspace, Microsoft 365, Zoho and others. Useful for sales targeting.
 - **Ready-to-filter columns:** `cms`, `ecommerce`, `analytics`, `advertising`, `tagManagers`, `marketingAutomation`, `liveChat`, `payments`, `javascriptFrameworks`, `webFrameworks`, `programmingLanguages`, `webServers`, `cdn`, `hosting`, `security`, `emailProvider`.
 - **Every category** in a `categories` map, and the full technology list with confidence and website link.
-- **Fair billing:** websites that do not answer get a diagnostic row and are not charged.
+- **Gets past basic bot walls:** a website that turns away plain requests is retried once with a browser-like connection before it counts as failed.
+- **Fair billing:** websites that do not answer get a diagnostic row and are not charged. The same website entered twice (`stripe.com`, `https://www.Stripe.com/`) is analyzed and charged once.
 
 ## Use cases
 
@@ -265,6 +266,7 @@ Manual Trigger
 
 - **Actor:** `labrat011/tech-stack-detector`
 - **Smallest input:** `{ "urls": ["shopify.com"] }`
+- **Also accepted:** `url`, `domains`, `websites`, `startUrls` (strings or `{ "url": ... }` objects) and `targetUrls`, as a list or as one string separated by commas or new lines. `{ "url": "shopify.com, stripe.com" }` works.
 - **One row = one website, with technologies grouped by category and the evidence for each.** Key fields: `domain`, `status`, `technologyNames`, `cms`, `ecommerce`, `analytics`, `cdn`.
 - **Billing:** `apify-actor-start` once per run, `url-analyzed` per website that answers. Cap spend with the number of `urls` or a maximum cost per run.
 - **Run it:** `POST https://api.apify.com/v2/acts/labrat011~tech-stack-detector/run-sync-get-dataset-items` with the input as the JSON body, or call it from the Apify MCP server.
@@ -275,6 +277,8 @@ Manual Trigger
 **Why can it miss a technology that a browser extension shows?** Some tools only appear after the page's JavaScript runs. This actor reads the page without running a browser, which keeps it fast and cheap, and adds static signatures for the most popular of those tools (Google Tag Manager, Next.js, Intercom, HubSpot, Hotjar, Facebook Pixel and more).
 
 **Why is Google Analytics not reported when Google Tag Manager is?** Tag Manager can load Analytics, but the page itself does not prove it. Only direct evidence is reported.
+
+**Why did a website fail with HTTP 403?** Some large retail and news sites block automated visitors, even after the browser-like retry. Turn on **Proxy** in the input (residential works best) and run those sites again. Failed websites are not charged.
 
 **Where do the fingerprints come from?** From [webappanalyzer](https://github.com/enthec/webappanalyzer) (GPL-3.0), the community-maintained successor of the Wappalyzer database, pinned to a tested version.
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -12,6 +14,11 @@ import dns.asyncresolver
 import dns.exception
 import httpx
 from apify import Actor
+
+try:
+    from curl_cffi.requests import AsyncSession
+except ImportError:  # the retry below is skipped without it
+    AsyncSession = None
 
 from .fingerprints import Database, Page, analyze
 
@@ -42,6 +49,11 @@ GROUPS = {
     "security": ["Security", "Cookie compliance", "Authentication"],
     "emailProvider": [],  # from MX records, below
 }
+# Input fields read as website lists. "urls" is the documented one; the rest are names that
+# API clients and AI agents often send, so their calls work without a retry.
+URL_FIELDS = ("urls", "url", "startUrls", "domains", "domain", "websites", "website", "targetUrls")
+# Answers that usually mean "not a browser". Such sites get one more try with a browser-like connection.
+BLOCKED = {401, 403, 405, 406, 429, 503}
 logger = logging.getLogger("apify.techstack")
 
 
@@ -54,7 +66,33 @@ def normalize_url(value: str) -> str | None:
     parsed = urlparse(value)
     if not parsed.hostname or "." not in parsed.hostname:
         return None
-    return value
+    return parsed._replace(netloc=parsed.netloc.lower()).geturl()
+
+
+def site_key(url: str) -> str:
+    """Same website, same key: case, www., trailing slash and scheme do not matter."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").removeprefix("www.")
+    path = parsed.path.rstrip("/")
+    return host + path + (f"?{parsed.query}" if parsed.query else "")
+
+
+def collect_inputs(raw: dict[str, Any]) -> list[str]:
+    """Website entries from every accepted field. Strings may hold several, split by commas or whitespace."""
+    out: list[str] = []
+
+    def add(value: Any) -> None:
+        if isinstance(value, str):
+            out.extend(v for v in re.split(r"[\s,;]+", value) if v)
+        elif isinstance(value, dict):
+            add(value.get("url") or value.get("domain") or "")
+        elif isinstance(value, list):
+            for v in value:
+                add(v)
+
+    for key in URL_FIELDS:
+        add(raw.get(key))
+    return out
 
 
 async def dns_records(resolver: dns.asyncresolver.Resolver, host: str) -> dict[str, list[str]]:
@@ -76,16 +114,24 @@ async def dns_records(resolver: dns.asyncresolver.Resolver, host: str) -> dict[s
 async def main() -> None:
     async with Actor:
         raw = await Actor.get_input() or {}
-        urls, bad = [], []
-        for entry in raw.get("urls") or []:
+        by_key: dict[str, str] = {}
+        bad, dupes = [], 0
+        for entry in collect_inputs(raw):
             u = normalize_url(entry)
-            (urls if u else bad).append(u or entry)
-        urls = list(dict.fromkeys(urls))
+            if not u:
+                bad.append(entry)
+            elif site_key(u) in by_key:
+                dupes += 1
+            else:
+                by_key[site_key(u)] = u
+        urls = list(by_key.values())
         if not urls:
-            await Actor.fail(status_message="Add at least one website, for example shopify.com")
+            await Actor.fail(status_message='Add at least one website in "urls", for example ["shopify.com"].')
             return
         for entry in bad:
             Actor.log.warning(f"Skipping {entry!r}: not a website.")
+        if dupes:
+            Actor.log.info(f"Skipped {dupes} duplicate website(s). Each website is analyzed and charged once.")
         use_dns = raw.get("checkDns", True) is not False
         min_conf = max(0, min(100, int(raw.get("minConfidence") or 0)))
 
@@ -99,16 +145,17 @@ async def main() -> None:
 
         resolver = dns.asyncresolver.Resolver()
         resolver.lifetime = 6
-        sem = asyncio.Semaphore(max(1, min(20, int(raw.get("maxConcurrency") or 8))))
+        concurrency = max(1, min(20, int(raw.get("maxConcurrency") or 8)))
+        sem = asyncio.Semaphore(concurrency)
         stats = {"ok": 0, "failed": 0}
         stop = asyncio.Event()
         lock = asyncio.Lock()
 
-        async def worker(http: httpx.AsyncClient, url: str) -> None:
+        async def worker(fetchers: Fetchers, url: str) -> None:
             async with sem:
                 if stop.is_set():
                     return
-                row = await analyze_url(http, resolver, db, url, use_dns, min_conf)
+                row = await analyze_url(fetchers, resolver, db, url, use_dns, min_conf)
                 async with lock:
                     if stop.is_set():
                         return
@@ -128,7 +175,16 @@ async def main() -> None:
 
         async with httpx.AsyncClient(timeout=20, proxy=proxy_url, follow_redirects=True, headers=HEADERS,
                                      verify=False, http2=False) as http:
-            await asyncio.gather(*(worker(http, u) for u in urls))
+            browser = None
+            if AsyncSession is not None:
+                proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
+                browser = AsyncSession(impersonate="chrome", timeout=20, verify=False, proxies=proxies,
+                                       max_clients=concurrency)
+            try:
+                await asyncio.gather(*(worker(Fetchers(http, browser), u) for u in urls))
+            finally:
+                if browser is not None:
+                    await browser.close()
 
         summary = f"Analyzed {stats['ok']} websites ({stats['failed']} did not answer)."
         if stop.is_set():
@@ -137,24 +193,60 @@ async def main() -> None:
         await Actor.set_status_message(summary, is_terminal=True)
 
 
-async def analyze_url(http, resolver, db: Database, url: str, use_dns: bool, min_conf: int) -> dict[str, Any]:
-    row: dict[str, Any] = {"url": url, "status": "failed", "error": None}
+@dataclass
+class Fetchers:
+    http: httpx.AsyncClient
+    browser: Any  # curl_cffi AsyncSession with a Chrome TLS fingerprint, or None
+
+
+@dataclass
+class Fetched:
+    url: str
+    status: int
+    text: str
+    headers: dict[str, str]
+    cookies: dict[str, str]
+
+
+async def fetch(fetchers: Fetchers, url: str) -> tuple[Fetched | None, str | None]:
+    """The page, or an error. Blocked or silent sites are retried once with a browser-like connection."""
+    got, error = None, None
     try:
-        resp = await http.get(url)
+        resp = await fetchers.http.get(url)
+        got = Fetched(str(resp.url), resp.status_code, resp.text, dict(resp.headers),
+                      {c.name: c.value or "" for c in resp.cookies.jar})
     except httpx.TimeoutException:
-        row["error"] = "timeout"
-        return row
+        error = "timeout"
     except httpx.HTTPError as exc:
-        row["error"] = f"connection error ({exc.__class__.__name__})"
+        error = f"connection error ({exc.__class__.__name__})"
+    retry = fetchers.browser is not None and (error == "timeout" or (got is not None and got.status in BLOCKED))
+    if retry:
+        try:
+            resp = await fetchers.browser.get(url, allow_redirects=True)
+            if resp.status_code < 400 or got is None:
+                got, error = Fetched(str(resp.url), resp.status_code, resp.text,
+                                     {k.lower(): v for k, v in resp.headers.items()},
+                                     {k: v or "" for k, v in resp.cookies.items()}), None
+        except Exception as exc:  # keep the first answer
+            logger.debug(f"{url}: browser-like retry failed: {exc!r}")
+    return got, error
+
+
+async def analyze_url(fetchers: Fetchers, resolver, db: Database, url: str, use_dns: bool,
+                      min_conf: int) -> dict[str, Any]:
+    row: dict[str, Any] = {"url": url, "domain": (urlparse(url).hostname or "").removeprefix("www."),
+                           "status": "failed", "error": None}
+    got, error = await fetch(fetchers, url)
+    if got is None:
+        row["error"] = error
         return row
-    if resp.status_code >= 400 and len(resp.text) < 2000:
-        row["error"] = f"HTTP {resp.status_code}"
+    if got.status >= 400 and len(got.text) < 2000:
+        row["error"] = f"HTTP {got.status}"
+        row["httpStatus"] = got.status
         return row
-    host = resp.url.host or ""
+    host = urlparse(got.url).hostname or ""
     records = await dns_records(resolver, host) if use_dns else {}
-    headers = dict(resp.headers)
-    cookies = {c.name: c.value or "" for c in resp.cookies.jar}
-    page = await asyncio.to_thread(Page, str(resp.url), resp.text, headers, cookies, records)
+    page = await asyncio.to_thread(Page, got.url, got.text, got.headers, got.cookies, records)
     techs = await asyncio.to_thread(analyze, db, page)
     techs = [t for t in techs if t["confidence"] >= min_conf]
     by_cat: dict[str, list[str]] = {}
@@ -169,13 +261,12 @@ async def analyze_url(http, resolver, db: Database, url: str, use_dns: bool, min
         for c in t["categories"]:
             grouped.setdefault(c, []).append(t["name"])
     mail = sorted({t["name"] for t in techs if "dns MX" in t["evidence"]})
-    title = page.soup.title.get_text(strip=True) if page.soup.title else None
     row.update({
-        "finalUrl": str(resp.url),
+        "finalUrl": got.url,
         "domain": host.removeprefix("www."),
         "status": "succeeded",
-        "httpStatus": resp.status_code,
-        "title": title,
+        "httpStatus": got.status,
+        "title": page.title,
         "technologyCount": len(techs),
         "technologyNames": [t["name"] for t in techs],
         **{key: sorted({n for c in cats for n in grouped.get(c, [])}) for key, cats in GROUPS.items() if key != "emailProvider"},

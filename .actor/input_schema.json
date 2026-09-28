@@ -8,7 +8,7 @@
             "sectionCaption": "Websites",
             "title": "Websites",
             "type": "array",
-            "description": "Domains or URLs, one per line.",
+            "description": "Domains or URLs, one per line. The same website entered twice (with or without www., https or a trailing slash) is analyzed and charged once.",
             "editor": "stringList",
             "prefill": [
                 "shopify.com",
@@ -46,7 +46,7 @@
             "sectionCaption": "Connection",
             "title": "Proxy",
             "type": "object",
-            "description": "Only for sites that block automated visitors. Proxy traffic is billed to your account by Apify.",
+            "description": "Sites that turn the actor away are already retried once with a browser-like connection. Add a proxy (residential works best) only for large retail and news sites that still block. Proxy traffic is billed to your account by Apify.",
             "editor": "proxy",
             "default": {
                 "useApifyProxy": false

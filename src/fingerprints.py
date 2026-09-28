@@ -15,14 +15,85 @@ from pathlib import Path
 from typing import Any
 
 import lxml.html
-from bs4 import BeautifulSoup
 from cssselect import GenericTranslator, SelectorError
 from lxml import etree
 
+try:
+    import re._constants as _sc
+    import re._parser as _sp
+except ImportError:  # Python < 3.11
+    import sre_constants as _sc  # type: ignore[no-redef]
+    import sre_parse as _sp  # type: ignore[no-redef]
+
 _CSS = GenericTranslator()
+_REPEATS = {_sc.MAX_REPEAT, _sc.MIN_REPEAT} | ({_sc.POSSESSIVE_REPEAT} if hasattr(_sc, "POSSESSIVE_REPEAT") else set())
 
 
-def compile_dom(dom: Any) -> list[tuple[etree.XPath, Any]]:
+def required_literal(pattern: str) -> str | None:
+    """Longest run of plain characters every match must contain, lowercased.
+
+    Lets the matcher skip a regex with one substring test when the page cannot match it.
+    Only parts that always take part in a match are used: groups and repeats of at least one.
+    """
+    try:
+        tree = _sp.parse(pattern, re.I)
+    except Exception:
+        return None
+    best = ""
+
+    def walk(seq: Any) -> None:
+        nonlocal best
+        run: list[str] = []
+        for op, av in seq:
+            if op is _sc.LITERAL and av < 128:
+                run.append(chr(av).lower())
+                continue
+            if len(run) > len(best):
+                best = "".join(run)
+            run = []
+            if op is _sc.SUBPATTERN:
+                walk(av[-1])
+            elif op in _REPEATS and av[0] >= 1:
+                walk(av[2])
+        if len(run) > len(best):
+            best = "".join(run)
+
+    walk(tree)
+    return best if len(best) >= 3 else None
+
+
+_PAREN = re.compile(r":[\w-]+\([^()]*\)")
+_QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
+_ATTR = re.compile(r"\[\s*([\w:-]+)[^\]]*\]")
+_ID_CLASS = re.compile(r"[#.]([\w-]+)")
+
+
+def selector_tokens(selector: str) -> list[list[str]] | None:
+    """For each comma alternative, the ids, classes and attribute names it needs in the HTML.
+
+    None when some alternative needs nothing checkable, so the selector must always run.
+    """
+    out = []
+    for alt in selector.split(","):
+        alt = _QUOTED.sub("", alt)
+        while _PAREN.search(alt):
+            alt = _PAREN.sub("", alt)  # :not(.x) needs .x absent; drop all pseudo-class arguments
+        tokens = [a.lower() for a in _ATTR.findall(alt)]
+        tokens += [t.lower() for t in _ID_CLASS.findall(_ATTR.sub("", alt))]
+        if not tokens:
+            return None
+        out.append(tokens)
+    return out or None
+
+
+@dataclass
+class Dom:
+    xpath: etree.XPath
+    rule: Any
+    needs: list[list[str]] | None
+
+
+def compile_dom(dom: Any) -> list[Dom]:
     """CSS selectors to compiled XPath, once, at load time. Unsupported selectors are dropped."""
     items: list[tuple[str, Any]] = []
     if isinstance(dom, str):
@@ -34,7 +105,7 @@ def compile_dom(dom: Any) -> list[tuple[etree.XPath, Any]]:
     out = []
     for selector, rule in items:
         try:
-            out.append((etree.XPath(_CSS.css_to_xpath(selector)), rule))
+            out.append(Dom(etree.XPath(_CSS.css_to_xpath(selector)), rule, selector_tokens(selector)))
         except (SelectorError, etree.XPathError, TypeError, ValueError):
             continue
     return out
@@ -45,6 +116,7 @@ class Pattern:
     regex: re.Pattern | None
     version: str | None = None
     confidence: int = 100
+    literal: str | None = None
 
 
 @dataclass
@@ -67,7 +139,7 @@ def parse_pattern(raw: str) -> Pattern:
         rx = re.compile(parts[0], re.I) if parts[0] else None
     except re.error:
         rx = re.compile(re.escape(parts[0]), re.I)
-    p = Pattern(rx)
+    p = Pattern(rx, literal=required_literal(rx.pattern) if rx else None)
     for extra in parts[1:]:
         key, _, value = extra.partition(":")
         if key == "version":
@@ -128,20 +200,43 @@ class Page:
     dns: dict[str, list[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        self.soup = BeautifulSoup(self.html, "lxml")
-        self.script_srcs = [s.get("src") for s in self.soup.select("script[src]") if s.get("src")]
-        self.inline_scripts = [s.string or "" for s in self.soup.select("script:not([src])") if s.string]
+        self.tree = _parse_html(self.html)
+        t = self.tree
+        self.title = (t.findtext(".//title") or "").strip() or None if t is not None else None
+        self.script_srcs = [s for s in t.xpath("//script/@src") if s] if t is not None else []
+        self.inline_scripts = [s.text for s in t.xpath("//script[not(@src)]") if s.text] if t is not None else []
         self.meta: dict[str, list[str]] = {}
-        for m in self.soup.select("meta"):
+        for m in (t.iter("meta") if t is not None else []):
             key = (m.get("name") or m.get("property") or m.get("http-equiv") or "").lower()
             if key and m.get("content") is not None:
-                self.meta.setdefault(key, []).append(m["content"])
-        self.text = self.soup.get_text(" ")[:60_000]
-        self.css = " ".join(s.string or "" for s in self.soup.select("style"))
+                self.meta.setdefault(key, []).append(m.get("content"))
+        body = t.xpath("//text()[not(ancestor::script) and not(ancestor::style)]") if t is not None else []
+        self.text = " ".join(x.strip() for x in body if x.strip())[:60_000]
+        self.css = " ".join(t.xpath("//style/text()")) if t is not None else ""
+        # Lowercased haystacks for the literal pre-check in _check.
+        self.low = {
+            "dom": self.html.lower(),
+            "html": self.html[:200_000].lower(),
+            "text": self.text.lower(),
+            "css": self.css.lower(),
+            "url": self.url.lower(),
+            "scriptSrc": "\n".join(self.script_srcs).lower(),
+            "scripts": "\n".join(self.inline_scripts).lower(),
+        }
+
+
+def _parse_html(html: str) -> Any:
+    if not html.strip():
+        return None
+    try:
+        return lxml.html.fromstring(html)
+    except ValueError:  # str with an XML encoding declaration
         try:
-            self.tree = lxml.html.fromstring(self.html) if self.html.strip() else None
+            return lxml.html.fromstring(html.encode("utf-8"))
         except (etree.ParserError, ValueError):
-            self.tree = None
+            return None
+    except etree.ParserError:
+        return None
 
 
 def _version(p: Pattern, match: re.Match) -> str | None:
@@ -158,9 +253,12 @@ def _version(p: Pattern, match: re.Match) -> str | None:
     return out if out and re.search(r"\d", out) else None
 
 
-def _check(patterns: list[Pattern], values: list[str]) -> tuple[int, str | None] | None:
+def _check(patterns: list[Pattern], values: list[str], low: str | None = None) -> tuple[int, str | None] | None:
+    """Best (confidence, version) over patterns and values. low: the values joined and lowercased."""
     best = None
     for p in patterns:
+        if p.literal and p.literal not in (low if low is not None else "\n".join(values).lower()):
+            continue
         for v in values:
             if p.regex is None:
                 hit = True
@@ -175,12 +273,16 @@ def _check(patterns: list[Pattern], values: list[str]) -> tuple[int, str | None]
     return best
 
 
-def _dom_hit(page: Page, compiled: list[tuple[etree.XPath, Any]]) -> bool:
+def _dom_hit(page: Page, compiled: list[Dom]) -> bool:
     if page.tree is None:
         return False
-    for xpath, rule in compiled:
+    html_low = page.low["dom"]
+    for d in compiled:
+        if d.needs and not any(all(tok in html_low for tok in alt) for alt in d.needs):
+            continue
+        rule = d.rule
         try:
-            nodes = xpath(page.tree)
+            nodes = d.xpath(page.tree)
         except etree.XPathError:
             continue
         if not nodes:
@@ -248,7 +350,7 @@ def analyze(db: Database, page: Page) -> list[dict[str, Any]]:
     cookies = {k.lower(): v for k, v in page.cookies.items()}
     for t in db.techs.values():
         r = t.rules
-        if "url" in r and (res := _check(r["url"], [page.url])):
+        if "url" in r and (res := _check(r["url"], [page.url], page.low["url"])):
             hit(t.name, *res, "url")
         if "headers" in r:
             for h, pats in r["headers"].items():
@@ -262,15 +364,15 @@ def analyze(db: Database, page: Page) -> list[dict[str, Any]]:
             for m, pats in r["meta"].items():
                 if m in page.meta and (res := _check(pats, page.meta[m])):
                     hit(t.name, *res, f"meta {m}")
-        if "scriptSrc" in r and (res := _check(r["scriptSrc"], page.script_srcs)):
+        if "scriptSrc" in r and (res := _check(r["scriptSrc"], page.script_srcs, page.low["scriptSrc"])):
             hit(t.name, *res, "script src")
-        if "scripts" in r and (res := _check(r["scripts"], page.inline_scripts)):
+        if "scripts" in r and (res := _check(r["scripts"], page.inline_scripts, page.low["scripts"])):
             hit(t.name, *res, "inline script")
-        if "html" in r and (res := _check(r["html"], [page.html[:200_000]])):
+        if "html" in r and (res := _check(r["html"], [page.html[:200_000]], page.low["html"])):
             hit(t.name, *res, "html")
-        if "text" in r and (res := _check(r["text"], [page.text])):
+        if "text" in r and (res := _check(r["text"], [page.text], page.low["text"])):
             hit(t.name, *res, "text")
-        if "css" in r and page.css and (res := _check(r["css"], [page.css])):
+        if "css" in r and page.css and (res := _check(r["css"], [page.css], page.low["css"])):
             hit(t.name, *res, "css")
         if "dns" in r and page.dns:
             for kind, pats in r["dns"].items():
