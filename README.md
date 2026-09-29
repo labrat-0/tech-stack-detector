@@ -9,7 +9,7 @@ Find out what any website is built with. For each site you get its CMS, ecommerc
 | **You give it** | A list of websites or domains |
 | **You get** | One row per website: CMS, ecommerce, analytics, ad pixels, frameworks, CDN, hosting, payments, email provider |
 | **Price** | $0.005 per run + $0.002 per website (Free plan, lower on paid plans) |
-| **Speed** | 5 websites in about 24 seconds |
+| **Speed** | 8 websites in about 20 seconds, 30 in about 3 minutes |
 | **Needs** | Nothing: no login, no API key, no proxy |
 
 ## What you get
@@ -203,7 +203,7 @@ Pay per event:
 - **$0.005** per run start
 - **$0.002** per website analyzed on the Free plan (lower on higher Apify plans)
 
-Websites that do not answer are not charged. Apify platform usage is billed separately to your account and is small: 5 websites used $0.0003.
+Websites that do not answer are not charged. Apify platform usage is billed separately to your account and is small: 30 websites used about $0.01.
 
 | Websites | Actor cost |
 |---|---|
