@@ -7,6 +7,8 @@
 - The same website entered in different forms (`stripe.com`, `https://www.Stripe.com/`) is analyzed and charged once.
 - Websites can also be given as `url`, `domains`, `websites`, `startUrls` or `targetUrls`, as a list or one comma-separated string.
 - Failed rows now include `domain` and, when the site answered, `httpStatus`.
+- New `sslIssuer` and `sslValidUntil` columns from the site's certificate; certificate authorities are detected as technologies.
+- New inputs: `onlyCategories` to keep chosen categories, `timeoutSecs`, and `scanScriptFiles` to also read the site's JavaScript files.
 
 ## 0.1
 

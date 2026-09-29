@@ -19,6 +19,15 @@
                 "type": "string"
             }
         },
+        "onlyCategories": {
+            "title": "Only these categories",
+            "type": "array",
+            "editor": "stringList",
+            "description": "Leave empty for everything. Otherwise only technologies in these categories are returned, for example CMS, Ecommerce, Analytics, Payment processors, or the column names cms, ecommerce, analytics, cdn, hosting, payments, emailProvider.",
+            "items": {
+                "type": "string"
+            }
+        },
         "checkDns": {
             "title": "Check DNS records",
             "type": "boolean",
@@ -33,6 +42,12 @@
             "maximum": 100,
             "default": 0
         },
+        "scanScriptFiles": {
+            "title": "Read script files",
+            "type": "boolean",
+            "description": "Also reads the start of up to 5 of each website's JavaScript files, the site's own files first. Finds more libraries and widgets, at confidence 50, and makes each website take a few seconds longer.",
+            "default": false
+        },
         "maxConcurrency": {
             "sectionCaption": "Speed",
             "title": "Websites at a time",
@@ -41,6 +56,14 @@
             "minimum": 1,
             "maximum": 20,
             "default": 8
+        },
+        "timeoutSecs": {
+            "title": "Timeout per website (seconds)",
+            "type": "integer",
+            "description": "How long to wait for a website to answer before it counts as failed. Failed websites are not charged.",
+            "minimum": 5,
+            "maximum": 60,
+            "default": 20
         },
         "proxyConfiguration": {
             "sectionCaption": "Connection",

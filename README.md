@@ -18,6 +18,9 @@ Find out what any website is built with. For each site you get its CMS, ecommerc
 - **Evidence for every detection:** which header, cookie, meta tag, script, HTML pattern, DOM element or DNS record matched. No guessing from loose words: a CSS class named `ghost-sm` is not the Ghost CMS.
 - **Versions** when the site exposes them (for example WordPress 7.2, PHP 8.2.1).
 - **Email provider from MX records:** Google Workspace, Microsoft 365, Zoho and others. Useful for sales targeting.
+- **SSL certificate:** who issued it (`sslIssuer`, for example Let's Encrypt or DigiCert) and when it expires (`sslValidUntil`). Handy for agencies looking for certificates about to run out.
+- **Only the categories you need:** set `onlyCategories` to `["cms", "ecommerce"]` or `["Payment processors"]` and every other technology is left out.
+- **Deeper scan on request:** `scanScriptFiles` also reads the site's JavaScript files and finds libraries and widgets that leave no trace in the HTML.
 - **Ready-to-filter columns:** `cms`, `ecommerce`, `analytics`, `advertising`, `tagManagers`, `marketingAutomation`, `liveChat`, `payments`, `javascriptFrameworks`, `webFrameworks`, `programmingLanguages`, `webServers`, `cdn`, `hosting`, `security`, `emailProvider`.
 - **Every category** in a `categories` map, and the full technology list with confidence and website link.
 - **Gets past basic bot walls:** a website that turns away plain requests is retried once with a browser-like connection before it counts as failed.
@@ -45,6 +48,12 @@ Find out what any website is built with. For each site you get its CMS, ecommerc
 { "urls": ["..."], "minConfidence": 75, "checkDns": false }
 ```
 
+### Only the platform and payment stack, with a deeper scan
+
+```json
+{ "urls": ["allbirds.com", "gymshark.com"], "onlyCategories": ["cms", "ecommerce", "payments"], "scanScriptFiles": true }
+```
+
 ## Output
 
 One row per website. A real row from a test run on 2026-09-26 (lists shortened here):
@@ -58,6 +67,8 @@ One row per website. A real row from a test run on 2026-09-26 (lists shortened h
   "domain": "apify.com",
   "httpStatus": 200,
   "title": "Apify: Marketplace of ready-to-run tools for AI",
+  "sslIssuer": "Amazon",
+  "sslValidUntil": "2027-04-12",
   "technologyCount": 23,
   "technologyNames": [
     "Algolia",
@@ -275,6 +286,8 @@ Manual Trigger
 ## FAQ
 
 **Why can it miss a technology that a browser extension shows?** Some tools only appear after the page's JavaScript runs. This actor reads the page without running a browser, which keeps it fast and cheap, and adds static signatures for the most popular of those tools (Google Tag Manager, Next.js, Intercom, HubSpot, Hotjar, Facebook Pixel and more).
+
+**What does "Read script files" add?** Many libraries only show up inside a site's JavaScript files. With `scanScriptFiles` on, the actor reads the start of up to 5 of them per website. A match found only there is reported at confidence 50, because large script bundles also contain names of tools the site does not run. Use `minConfidence: 75` to leave those out.
 
 **Why is Google Analytics not reported when Google Tag Manager is?** Tag Manager can load Analytics, but the page itself does not prove it. Only direct evidence is reported.
 

@@ -179,6 +179,8 @@ class Database:
                     t.rules[key] = _pattern_map(spec[key])
             if spec.get("dns"):
                 t.rules["dns"] = _pattern_map(spec["dns"])
+            if spec.get("certIssuer"):
+                t.rules["certIssuer"] = [parse_pattern(v) for v in _as_list(spec["certIssuer"])]
             if spec.get("dom"):
                 compiled = compile_dom(spec["dom"])
                 if compiled:
@@ -198,6 +200,8 @@ class Page:
     headers: dict[str, str]
     cookies: dict[str, str]
     dns: dict[str, list[str]] = field(default_factory=dict)
+    cert_issuer: str | None = None
+    script_files: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.tree = _parse_html(self.html)
@@ -222,7 +226,12 @@ class Page:
             "url": self.url.lower(),
             "scriptSrc": "\n".join(self.script_srcs).lower(),
             "scripts": "\n".join(self.inline_scripts).lower(),
+            "scriptFiles": "\n".join(self.script_files).lower(),
         }
+
+    def add_script_files(self, texts: list[str]) -> None:
+        self.script_files = texts
+        self.low["scriptFiles"] = "\n".join(texts).lower()
 
 
 def _parse_html(html: str) -> Any:
@@ -368,6 +377,11 @@ def analyze(db: Database, page: Page) -> list[dict[str, Any]]:
             hit(t.name, *res, "script src")
         if "scripts" in r and (res := _check(r["scripts"], page.inline_scripts, page.low["scripts"])):
             hit(t.name, *res, "inline script")
+        if "scripts" in r and page.script_files and (res := _check(r["scripts"], page.script_files, page.low["scriptFiles"])):
+            # Bundles hold many strings a page never runs; a script-file match alone stays below full confidence.
+            hit(t.name, min(res[0], 50), res[1], "script file")
+        if "certIssuer" in r and page.cert_issuer and (res := _check(r["certIssuer"], [page.cert_issuer])):
+            hit(t.name, *res, "tls certificate")
         if "html" in r and (res := _check(r["html"], [page.html[:200_000]], page.low["html"])):
             hit(t.name, *res, "html")
         if "text" in r and (res := _check(r["text"], [page.text], page.low["text"])):

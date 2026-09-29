@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from dataclasses import dataclass
+import socket
+import ssl
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import dns.asyncresolver
 import dns.exception
@@ -132,16 +135,21 @@ async def main() -> None:
             Actor.log.warning(f"Skipping {entry!r}: not a website.")
         if dupes:
             Actor.log.info(f"Skipped {dupes} duplicate website(s). Each website is analyzed and charged once.")
-        use_dns = raw.get("checkDns", True) is not False
-        min_conf = max(0, min(100, int(raw.get("minConfidence") or 0)))
-
         db = Database(DATA_DIR)
+        opts = Options(
+            use_dns=raw.get("checkDns", True) is not False,
+            min_conf=max(0, min(100, int(raw.get("minConfidence") or 0))),
+            scan_scripts=raw.get("scanScriptFiles") is True,
+            categories=category_filter(raw.get("onlyCategories"), db),
+        )
+        timeout = max(5, min(60, int(raw.get("timeoutSecs") or 20)))
         Actor.log.info(f"Loaded {len(db.techs)} technology fingerprints (webappanalyzer {str(db.version)[:7]}).")
         proxy_url = None
         proxy_input = raw.get("proxyConfiguration") or {}
         if proxy_input.get("useApifyProxy") or proxy_input.get("proxyUrls"):
             proxy_cfg = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
             proxy_url = await proxy_cfg.new_url() if proxy_cfg else None
+        opts.check_tls = proxy_url is None  # a direct TLS handshake would bypass the proxy
 
         resolver = dns.asyncresolver.Resolver()
         resolver.lifetime = 6
@@ -155,7 +163,7 @@ async def main() -> None:
             async with sem:
                 if stop.is_set():
                     return
-                row = await analyze_url(fetchers, resolver, db, url, use_dns, min_conf)
+                row = await analyze_url(fetchers, resolver, db, url, opts)
                 async with lock:
                     if stop.is_set():
                         return
@@ -173,12 +181,12 @@ async def main() -> None:
                         stop.set()
                 Actor.log.info(f"{url}: {row['technologyCount']} technologies.")
 
-        async with httpx.AsyncClient(timeout=20, proxy=proxy_url, follow_redirects=True, headers=HEADERS,
+        async with httpx.AsyncClient(timeout=timeout, proxy=proxy_url, follow_redirects=True, headers=HEADERS,
                                      verify=False, http2=False) as http:
             browser = None
             if AsyncSession is not None:
                 proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
-                browser = AsyncSession(impersonate="chrome", timeout=20, verify=False, proxies=proxies,
+                browser = AsyncSession(impersonate="chrome", timeout=timeout, verify=False, proxies=proxies,
                                        max_clients=concurrency)
             try:
                 await asyncio.gather(*(worker(Fetchers(http, browser), u) for u in urls))
@@ -191,6 +199,82 @@ async def main() -> None:
             summary += " Stopped at your maximum cost per run."
         Actor.log.info(summary)
         await Actor.set_status_message(summary, is_terminal=True)
+
+
+@dataclass
+class Options:
+    use_dns: bool = True
+    min_conf: int = 0
+    scan_scripts: bool = False
+    categories: set[str] = field(default_factory=set)  # lowercased category names; empty keeps all
+    check_tls: bool = True
+
+
+def category_filter(value: Any, db: Database) -> set[str]:
+    """Category names to keep. Accepts database category names and the output column names (cms, cdn...)."""
+    known = {c.lower() for c in db.categories.values()}
+    out: set[str] = set()
+    for entry in value if isinstance(value, list) else [value] if isinstance(value, str) else []:
+        for name in re.split(r"\s*,\s*", str(entry).strip()):
+            if not name:
+                continue
+            group = next((k for k in GROUPS if k.lower() == name.lower()), None)
+            if group == "emailProvider":
+                out |= {"email", "webmail"}
+            elif group:
+                out |= {c.lower() for c in GROUPS[group]}
+            elif name.lower() in known:
+                out.add(name.lower())
+            else:
+                Actor.log.warning(f"Unknown category {name!r} ignored. Examples: CMS, Ecommerce, Analytics, cdn, payments.")
+    return out
+
+
+def tls_certificate(host: str, timeout: float) -> tuple[str | None, str | None]:
+    """Issuer organization and expiry date (YYYY-MM-DD) of the site's certificate, when it validates."""
+    ctx = ssl.create_default_context()
+    try:
+        with socket.create_connection((host, 443), timeout=timeout) as sock, \
+                ctx.wrap_socket(sock, server_hostname=host) as tls:
+            cert = tls.getpeercert() or {}
+    except (OSError, ssl.SSLError, ValueError):
+        return None, None
+    issuer = {k: v for rdn in cert.get("issuer", ()) for k, v in rdn}
+    until = None
+    if cert.get("notAfter"):
+        until = datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), timezone.utc).date().isoformat()
+    return issuer.get("organizationName") or issuer.get("commonName"), until
+
+
+SCRIPT_FILES = 5
+SCRIPT_BYTES = 500_000
+
+
+async def script_files(http: httpx.AsyncClient, page_url: str, srcs: list[str]) -> list[str]:
+    """First part of up to SCRIPT_FILES script files, the site's own files first."""
+    host = (urlparse(page_url).hostname or "").removeprefix("www.")
+    urls = []
+    for src in srcs:
+        u = urljoin(page_url, src)
+        if urlparse(u).scheme in ("http", "https") and u not in urls:
+            urls.append(u)
+    urls.sort(key=lambda u: not (urlparse(u).hostname or "").endswith(host))
+
+    async def one(u: str) -> str:
+        try:
+            async with http.stream("GET", u, timeout=10) as resp:
+                if resp.status_code >= 400:
+                    return ""
+                buf = b""
+                async for chunk in resp.aiter_bytes():
+                    buf += chunk
+                    if len(buf) >= SCRIPT_BYTES:
+                        break
+                return buf[:SCRIPT_BYTES].decode("utf-8", "replace")
+        except httpx.HTTPError:
+            return ""
+
+    return [t for t in await asyncio.gather(*(one(u) for u in urls[:SCRIPT_FILES])) if t]
 
 
 @dataclass
@@ -232,8 +316,7 @@ async def fetch(fetchers: Fetchers, url: str) -> tuple[Fetched | None, str | Non
     return got, error
 
 
-async def analyze_url(fetchers: Fetchers, resolver, db: Database, url: str, use_dns: bool,
-                      min_conf: int) -> dict[str, Any]:
+async def analyze_url(fetchers: Fetchers, resolver, db: Database, url: str, opts: Options) -> dict[str, Any]:
     row: dict[str, Any] = {"url": url, "domain": (urlparse(url).hostname or "").removeprefix("www."),
                            "status": "failed", "error": None}
     got, error = await fetch(fetchers, url)
@@ -245,10 +328,24 @@ async def analyze_url(fetchers: Fetchers, resolver, db: Database, url: str, use_
         row["httpStatus"] = got.status
         return row
     host = urlparse(got.url).hostname or ""
-    records = await dns_records(resolver, host) if use_dns else {}
-    page = await asyncio.to_thread(Page, got.url, got.text, got.headers, got.cookies, records)
+
+    async def no_records() -> dict[str, list[str]]:
+        return {}
+
+    async def no_cert() -> tuple[None, None]:
+        return None, None
+
+    records, (issuer, valid_until) = await asyncio.gather(
+        dns_records(resolver, host) if opts.use_dns else no_records(),
+        asyncio.to_thread(tls_certificate, host, 6) if opts.check_tls and got.url.startswith("https") else no_cert(),
+    )
+    page = await asyncio.to_thread(Page, got.url, got.text, got.headers, got.cookies, records, issuer)
+    if opts.scan_scripts and page.script_srcs:
+        page.add_script_files(await script_files(fetchers.http, got.url, page.script_srcs))
     techs = await asyncio.to_thread(analyze, db, page)
-    techs = [t for t in techs if t["confidence"] >= min_conf]
+    techs = [t for t in techs if t["confidence"] >= opts.min_conf]
+    if opts.categories:
+        techs = [t for t in techs if any(c.lower() in opts.categories for c in t["categories"])]
     by_cat: dict[str, list[str]] = {}
     for t in techs:
         for c in t["categories"]:
@@ -267,6 +364,8 @@ async def analyze_url(fetchers: Fetchers, resolver, db: Database, url: str, use_
         "status": "succeeded",
         "httpStatus": got.status,
         "title": page.title,
+        "sslIssuer": issuer,
+        "sslValidUntil": valid_until,
         "technologyCount": len(techs),
         "technologyNames": [t["name"] for t in techs],
         **{key: sorted({n for c in cats for n in grouped.get(c, [])}) for key, cats in GROUPS.items() if key != "emailProvider"},
