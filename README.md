@@ -56,21 +56,22 @@ Find out what any website is built with. For each site you get its CMS, ecommerc
 
 ## Output
 
-One row per website. A real row from a test run on 2026-09-26 (lists shortened here):
+One row per website. A real row from a test run on 2026-09-29 (lists shortened here):
 
 ```json
 {
   "url": "https://apify.com",
+  "domain": "apify.com",
   "status": "succeeded",
   "error": null,
   "finalUrl": "https://apify.com",
-  "domain": "apify.com",
   "httpStatus": 200,
   "title": "Apify: Marketplace of ready-to-run tools for AI",
   "sslIssuer": "Amazon",
-  "sslValidUntil": "2027-04-12",
-  "technologyCount": 23,
+  "sslValidUntil": "2027-01-16",
+  "technologyCount": 25,
   "technologyNames": [
+    "AWS Certificate Manager",
     "Algolia",
     "Amazon CloudFront",
     "Amazon Route 53",
@@ -82,7 +83,6 @@ One row per website. A real row from a test run on 2026-09-26 (lists shortened h
     "HTTP/3",
     "HubSpot",
     "Leadfeeder",
-    "Linkedin Insight Tag",
     "..."
   ],
   "cms": [
@@ -97,8 +97,12 @@ One row per website. A real row from a test run on 2026-09-26 (lists shortened h
   "tagManagers": [
     "Google Tag Manager"
   ],
-  "marketingAutomation": [],
-  "liveChat": [],
+  "marketingAutomation": [
+    "Intercom"
+  ],
+  "liveChat": [
+    "Intercom"
+  ],
   "payments": [],
   "javascriptFrameworks": [
     "Next.js",
@@ -128,6 +132,18 @@ One row per website. A real row from a test run on 2026-09-26 (lists shortened h
   ],
   "technologies": [
     {
+      "name": "AWS Certificate Manager",
+      "categories": [
+        "SSL/TLS certificate authorities"
+      ],
+      "version": null,
+      "confidence": 100,
+      "evidence": [
+        "tls certificate"
+      ],
+      "website": "https://aws.amazon.com/certificate-manager/"
+    },
+    {
       "name": "Amazon CloudFront",
       "categories": [
         "CDN"
@@ -152,18 +168,6 @@ One row per website. A real row from a test run on 2026-09-26 (lists shortened h
         "dns MX"
       ],
       "website": "https://workspace.google.com/"
-    },
-    {
-      "name": "Google Tag Manager",
-      "categories": [
-        "Tag managers"
-      ],
-      "version": null,
-      "confidence": 75,
-      "evidence": [
-        "static signature"
-      ],
-      "website": "https://www.google.com/tagmanager"
     },
     {
       "name": "Next.js",
@@ -194,14 +198,12 @@ One row per website. A real row from a test run on 2026-09-26 (lists shortened h
       "Amazon CloudFront",
       "Amazon S3"
     ],
+    "CRM": [
+      "Intercom"
+    ],
     "Development": [
       "Zapier",
       "styled-components"
-    ],
-    "Email": [
-      "Amazon SES",
-      "Google Workspace",
-      "Mailgun"
     ]
   }
 }
