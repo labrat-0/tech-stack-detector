@@ -14,7 +14,7 @@ Find out what any website is built with. For each site you get its CMS, ecommerc
 
 ## What you get
 
-- **6,000+ technologies.** Fingerprints from the open-source webappanalyzer database, plus DNS checks and static signatures for popular tools. On the same 5 websites, this actor reported **111 technologies; a popular alternative that advertises 45+ technologies reported 27**.
+- **6,000+ technologies.** Fingerprints from the open-source webappanalyzer database, plus DNS checks and static signatures for popular tools. Each row lists every technology found, with the evidence for it.
 - **Evidence for every detection:** which header, cookie, meta tag, script, HTML pattern, DOM element or DNS record matched. No guessing from loose words: a CSS class named `ghost-sm` is not the Ghost CMS.
 - **Versions** when the site exposes them (for example WordPress 7.2, PHP 8.2.1).
 - **Email provider from MX records:** Google Workspace, Microsoft 365, Zoho and others. Useful for sales targeting.
