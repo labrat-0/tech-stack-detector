@@ -1,4 +1,12 @@
-<img src="https://apify-image-uploads-prod.s3.us-east-1.amazonaws.com/wCP1WauwRX2Gr3Gir-actor-I4xMXL1D8vNEYot9A-weVfuBNWYe-tech-stack-detector.png" alt="Tech Stack Detector: 6,000+ Technologies logo" width="120">
+<div align="center">
+
+<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/tech-stack-detector/master/.github/ratlabs-banner.svg" alt="RatLabs · Tech Stack Detector" width="100%"></a>
+
+![python](https://img.shields.io/badge/python-scraper-39d353?style=for-the-badge&labelColor=000000&color=0b130c&logo=python&logoColor=39d353)
+[![apify](https://img.shields.io/badge/apify-live_actor-39d353?style=for-the-badge&labelColor=000000&color=0b130c)](https://apify.com/labrat011/tech-stack-detector)
+[![ratlabs](https://img.shields.io/badge/ratlabs-lab-39d353?style=for-the-badge&labelColor=000000&color=0b130c)](https://ratlabs.tech)
+
+</div>
 
 # Tech Stack Detector: 6,000+ Technologies
 
@@ -300,3 +308,13 @@ Manual Trigger
 ## Support
 
 Open an issue on the actor's Issues tab with the run ID and it will be looked at.
+
+---
+
+<div align="center">
+
+<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/tech-stack-detector/master/.github/ratlabs-footer.svg" alt="Look beneath the surface; let not the worth of a thing escape you. Marcus Aurelius" width="100%"></a>
+
+<sub>Built by <a href="https://github.com/labrat-0">Mick Donahue</a> at <a href="https://ratlabs.tech">RatLabs</a> · <a href="https://mickdonahue.io">write-ups</a></sub>
+
+</div>
