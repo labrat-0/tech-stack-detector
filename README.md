@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/tech-stack-detector/master/.github/ratlabs-banner.svg?v=202611290837" alt="RatLabs · Tech Stack Detector" width="100%"></a>
+<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/tech-stack-detector/master/.github/ratlabs-banner.svg?v=202611290858" alt="RatLabs · Tech Stack Detector" width="100%"></a>
 
 ![python](https://img.shields.io/badge/python-scraper-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b&logo=python&logoColor=7aa2f7)
 [![apify](https://img.shields.io/badge/apify-live_actor-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b)](https://apify.com/labrat011/tech-stack-detector)
@@ -313,7 +313,7 @@ Open an issue on the actor's Issues tab with the run ID and it will be looked at
 
 <div align="center">
 
-<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/tech-stack-detector/master/.github/ratlabs-footer.svg?v=202611290837" alt="Look beneath the surface; let not the worth of a thing escape you. Marcus Aurelius" width="100%"></a>
+<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/tech-stack-detector/master/.github/ratlabs-footer.svg?v=202611290858" alt="Look beneath the surface; let not the worth of a thing escape you. Marcus Aurelius" width="100%"></a>
 
 <sub>Built by <a href="https://github.com/labrat-0">Mick Donahue</a> at <a href="https://ratlabs.tech">RatLabs</a> · <a href="https://mickdonahue.io">write-ups</a></sub>
 
